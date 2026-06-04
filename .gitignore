@@ -1,0 +1,5 @@
+node_modules/
+output/
+temp_uploads/
+sourceImages/
+*.log

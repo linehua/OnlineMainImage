@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>电商主图套图工具</title>
+  <link rel="stylesheet" href="style.css?v=15" />
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <h1>电商主图套图工具</h1>
+      <p>模板集 + 占位区 + 同一原图映射生成 JPG 套图</p>
+    </header>
+
+    <section class="panel" id="template-panel">
+      <h2>模板库</h2>
+      <div class="toolbar">
+        <button id="refreshTemplates">刷新模板</button>
+        <button id="newTemplateSet">新建模板集</button>
+      </div>
+      <div class="list-group">
+        <select id="templateSetSelect" size="6"></select>
+      </div>
+      <div class="template-actions">
+        <button id="deleteTemplateSet">删除选中模板集</button>
+      </div>
+    </section>
+
+    <section class="panel" id="template-detail-panel">
+      <h2>模板详情</h2>
+      <div class="detail-row">
+        <div class="list-group small">
+          <label>当前模板集</label>
+          <div id="templateSetName" class="field-value"></div>
+        </div>
+        <div class="list-group small">
+          <label>模板图</label>
+          <select id="templateFileSelect" size="6" multiple></select>
+          <div id="selectedTemplateFilename" class="field-value" style="margin-top:8px;">（未选择模板）</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button id="uploadTemplateFiles">上传模板PNG</button>
+        <label style="font-size:13px;margin-right:4px;">模板方向：</label>
+        <select id="templateOrientation" style="padding:6px 10px;border:1px solid #ddd;border-radius:8px;font-size:13px;">
+          <option value="square">正方形</option>
+          <option value="horizontal">横版</option>
+          <option value="vertical">竖版</option>
+        </select>
+        <button id="saveMeta">保存占位区域配置</button>
+        <button id="addPlaceholder">新增占位区</button>
+        <button id="deletePlaceholder">删除占位区</button>
+      </div>
+      <div class="canvas-container">
+        <canvas id="templateCanvas" width="1200" height="1200"></canvas>
+      </div>
+      <div class="info-box" id="placeholderInfo"></div>
+      <div class="instructions">
+        <p>拖动或点击占位点来调整四个角。左上/右上/右下/左下为单个占位区四点。</p>
+      </div>
+    </section>
+
+    <section class="panel" id="source-panel">
+      <h2>原图与生成</h2>
+      <div class="toolbar">
+        <button id="uploadSourceImages">上传原图</button>
+        <button id="refreshSourceImages">刷新列表</button>
+        <button id="selectAllSourceImages">全选</button>
+      </div>
+      <div class="list-group">
+        <select id="sourceImageSelect" size="6" multiple></select>
+      </div>
+      <div class="toolbar">
+        <button id="deleteSelectedImages" class="danger">删除选中</button>
+        <button id="clearAllImages" class="danger">清空列表</button>
+      </div>
+      <div class="toolbar">
+        <button id="processImage">开始套图</button>
+        <button id="batchProcess">批量套图</button>
+      </div>
+      <div class="info-box">
+        <p>可按住 Ctrl/Cmd 选择多张原图，或者使用“全选原图”。</p>
+      </div>
+      <div class="result-box" id="processResult"></div>
+      <div class="result-box" id="batchProgress" style="display:none;">
+        <p><strong>批量套图进度</strong> <span id="batchStatus"></span></p>
+        <p id="batchStats"></p>
+        <p id="batchError" style="color:#d64444;"></p>
+        <button id="batchCancel" class="danger" style="margin-top:6px;">取消批量</button>
+      </div>
+    </section>
+  </div>
+
+  <input type="file" id="templateUploadInput" multiple accept="image/png" style="display:none" />
+  <input type="file" id="sourceUploadInput" multiple accept="image/jpeg,image/png" style="display:none" />
+  
+  <div id="createTemplateModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;justify-content:center;align-items:center;">
+    <div style="background:white;border-radius:12px;padding:24px;width:90%;max-width:400px;box-shadow:0 4px 6px rgba(0,0,0,0.1);">
+      <h3 style="margin:0 0 16px 0;">新建模板集</h3>
+      <p id="modalError" style="color:#d64444;display:none;margin:0 0 12px 0;font-size:14px;"></p>
+      <label style="display:block;margin-bottom:8px;font-size:14px;">显示名称：</label>
+      <input id="modalTemplateName" type="text" placeholder="如：夏季商品主图" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin-bottom:16px;box-sizing:border-box;" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="modalCancel" style="padding:8px 16px;border:1px solid #ddd;border-radius:6px;background:white;cursor:pointer;">取消</button>
+        <button id="modalConfirm" style="padding:8px 16px;border:none;border-radius:6px;background:#3466f2;color:white;cursor:pointer;">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmDeleteModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;justify-content:center;align-items:center;">
+    <div style="background:white;border-radius:12px;padding:24px;width:90%;max-width:300px;box-shadow:0 4px 6px rgba(0,0,0,0.1);">
+      <h3 style="margin:0 0 16px 0;">确认删除</h3>
+      <p id="deleteConfirmText" style="margin:0 0 16px 0;color:#666;"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="deleteCancel" style="padding:8px 16px;border:1px solid #ddd;border-radius:6px;background:white;cursor:pointer;">取消</button>
+        <button id="deleteConfirm" style="padding:8px 16px;border:none;border-radius:6px;background:#d64444;color:white;cursor:pointer;">删除</button>
+      </div>
+    </div>
+  </div>
+  <script src="app.js?v=15"></script>
+</body>
+</html>

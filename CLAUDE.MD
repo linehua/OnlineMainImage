@@ -1,28 +1,3 @@
-# CLAUDE 项目说明
-
-## 项目概述
-
-CLAUDE 是一个用于管理和记录项目需求、设计、实现和部署细节的文档模板。
-
-## 目标
-
-- 记录项目背景
-- 明确功能需求
-- 跟踪开发进度
-- 保存技术决策
-
-## 目录结构
-
-1. 项目背景
-2. 功能说明
-3. 技术栈
-4. 设计方案
-5. 里程碑
-6. 备注
-
-## 使用说明
-
-请根据项目实际情况补充每个章节内容，保持文档更新。
 # CLAUDE.md
 
 Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
