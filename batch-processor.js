@@ -34,8 +34,8 @@ const batches = {};
 
 // ── Core processing ────────────────────────────────────────
 
-async function processImage(sourceFile, templateFiles, templateSet) {
-  const sourcePath = path.join(sourceDir, sourceFile);
+async function processImage(sourceFile, templateFiles, templateSet, baseSourceDir, baseOutputDir) {
+  const sourcePath = path.join(baseSourceDir || sourceDir, sourceFile);
   const metadata = await sharp(sourcePath).metadata();
   const srcOrientation = getOrientation(metadata.width, metadata.height);
 
@@ -44,7 +44,7 @@ async function processImage(sourceFile, templateFiles, templateSet) {
 
   const outputList = [];
   const sourceName = getFileNameWithoutExtension(sourceFile);
-  const sourceOutDir = path.join(outputDir, sourceName);
+  const sourceOutDir = path.join(baseOutputDir || outputDir, sourceName);
   await fs.mkdir(sourceOutDir, { recursive: true });
 
   for (const tpl of matching) {
@@ -67,8 +67,7 @@ async function processImage(sourceFile, templateFiles, templateSet) {
 
         const compositeOps = [];
         for (const placeholder of tpl.placeholders) {
-          if (!isRectangular(placeholder)) continue;
-
+          // Use bounding box for all placeholders (same as frontend for approx-rectangular quads)
           const p = placeholder.points;
           const px = Math.round(Math.min(p.topLeft.x, p.bottomLeft.x));
           const py = Math.round(Math.min(p.topLeft.y, p.topRight.y));
@@ -111,7 +110,7 @@ async function processImage(sourceFile, templateFiles, templateSet) {
   return { skipped: false, orientation: srcOrientation, count: outputList.length };
 }
 
-async function runBatch(batchId, templateSet, allFiles) {
+async function runBatch(batchId, templateSet, allFiles, sourceFolder, outputFolder) {
   const batch = batches[batchId];
   if (!batch) return;
   batch.status = 'running';
@@ -121,15 +120,24 @@ async function runBatch(batchId, templateSet, allFiles) {
     const meta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
     const templateFiles = meta.templateFiles || [];
 
-    batch.done = 0;
-    batch.skipped = 0;
-    batch.generated = 0;
+    batch.done = batch.done || 0;
+    batch.skipped = batch.skipped || 0;
+    batch.generated = batch.generated || 0;
 
     for (const file of allFiles) {
+      // Check for pause or cancel
+      if (batch.status === 'cancelled') return;
+      if (batch.status === 'paused') {
+        // Store remaining files for resume
+        batch.remaining = allFiles.slice(allFiles.indexOf(file));
+        batches[batchId] = batch;
+        return;
+      }
+
       batch.current = file;
 
       try {
-        const result = await processImage(file, templateFiles, templateSet);
+        const result = await processImage(file, templateFiles, templateSet, sourceFolder, outputFolder);
         batch.results.push({ file, ...result });
         if (result.skipped) batch.skipped++;
         else batch.generated += (result.count || 0);
@@ -138,13 +146,14 @@ async function runBatch(batchId, templateSet, allFiles) {
       }
 
       batch.done++;
-      if (batch.done % 50 === 0) {
+      if (batch.done % 10 === 0) {
         batches[batchId] = batch;
       }
     }
 
     batch.status = 'done';
     batch.current = null;
+    batch.remaining = null;
   } catch (err) {
     batch.status = 'error';
     batch.error = err.message;
@@ -153,29 +162,32 @@ async function runBatch(batchId, templateSet, allFiles) {
 
 // ── Public API ─────────────────────────────────────────────
 
-async function startBatch(templateSet) {
+async function startBatch(templateSet, sourceFolder, outputFolder) {
   const batchId = 'batch-' + Date.now().toString(36);
 
-  // Count files synchronously so we can return an accurate total
-  const allFiles = (await fs.readdir(sourceDir))
+  const srcDir = sourceFolder || sourceDir;
+  const allFiles = (await fs.readdir(srcDir))
     .filter((f) => /\.(jpg|jpeg|png)$/i.test(f));
 
   batches[batchId] = {
     batchId,
     templateSet,
+    sourceFolder,
+    outputFolder,
     status: 'starting',
     total: allFiles.length,
     done: 0,
     skipped: 0,
     generated: 0,
     current: null,
+    remaining: null,
     results: [],
     errors: [],
     error: null,
     createdAt: new Date().toISOString(),
   };
 
-  runBatch(batchId, templateSet, allFiles);
+  runBatch(batchId, templateSet, allFiles, sourceFolder, outputFolder);
 
   return batchId;
 }
@@ -202,7 +214,32 @@ function cancelBatch(batchId) {
   const batch = batches[batchId];
   if (!batch) return false;
   batch.status = 'cancelled';
+  batch.remaining = null;
   return true;
 }
 
-module.exports = { startBatch, getBatchStatus, cancelBatch };
+function pauseBatch(batchId) {
+  const batch = batches[batchId];
+  if (!batch || batch.status !== 'running') return false;
+  batch.status = 'paused';
+  return true;
+}
+
+async function resumeBatch(batchId) {
+  const batch = batches[batchId];
+  if (!batch || batch.status !== 'paused') return false;
+  if (!batch.remaining || batch.remaining.length === 0) {
+    batch.status = 'done';
+    return true;
+  }
+  // Re-read template files and continue
+  const metaPath = path.join(templatesDir, batch.templateSet, 'meta.json');
+  const meta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
+  const templateFiles = meta.templateFiles || [];
+  batch.status = 'running';
+  // Continue processing in background
+  runBatch(batchId, batch.templateSet, batch.remaining, batch.sourceFolder, batch.outputFolder);
+  return true;
+}
+
+module.exports = { startBatch, getBatchStatus, cancelBatch, pauseBatch, resumeBatch };

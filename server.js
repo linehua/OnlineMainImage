@@ -2,7 +2,8 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs').promises;
 const multer = require('multer');
-const { startBatch, getBatchStatus, cancelBatch } = require('./batch-processor');
+const { startBatch, getBatchStatus, cancelBatch, pauseBatch, resumeBatch } = require('./batch-processor');
+const { previewNumbering, saveMapping, loadMapping, batchReplace, batchDelete, updateEntry, validateLengths, finalSave, loadPresets, savePresets, loadBatchPresets, saveBatchPresets } = require('./numbering');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -193,16 +194,17 @@ app.delete('/api/source-images/:filename', async (req, res) => {
 });
 
 app.post('/api/save-output', uploadMemory.single('image'), async (req, res) => {
-  const { sourceImage, outputName } = req.body;
+  const { sourceImage, outputName, outputFolder } = req.body;
   if (!sourceImage || !outputName || !req.file || !req.file.buffer) {
     return res.status(400).json({ error: 'sourceImage, outputName and image file are required' });
   }
 
   try {
     const sourceName = path.parse(sourceImage).name;
-    const outputFolder = path.join(outputDir, sourceName);
-    await fs.mkdir(outputFolder, { recursive: true });
-    const outputPath = path.join(outputFolder, outputName);
+    const baseDir = outputFolder || outputDir;
+    const outFolder = path.join(baseDir, sourceName);
+    await fs.mkdir(outFolder, { recursive: true });
+    const outputPath = path.join(outFolder, outputName);
     await fs.writeFile(outputPath, req.file.buffer);
     res.json({ success: true, outputPath: path.relative(rootDir, outputPath) });
   } catch (err) {
@@ -213,10 +215,10 @@ app.post('/api/save-output', uploadMemory.single('image'), async (req, res) => {
 // ── Batch processing ──────────────────────────────────────
 
 app.post('/api/batch-process', async (req, res) => {
-  const { templateSet } = req.body;
+  const { templateSet, sourceFolder, outputFolder } = req.body;
   if (!templateSet) return res.status(400).json({ error: 'templateSet is required' });
   try {
-    const batchId = await startBatch(templateSet);
+    const batchId = await startBatch(templateSet, sourceFolder, outputFolder);
     const status = getBatchStatus(batchId);
     res.json({ batchId, total: status.total });
   } catch (err) {
@@ -234,6 +236,142 @@ app.delete('/api/batch-status/:batchId', (req, res) => {
   const ok = cancelBatch(req.params.batchId);
   if (!ok) return res.status(404).json({ error: 'batch not found' });
   res.json({ success: true });
+});
+
+app.post('/api/batch-pause/:batchId', (req, res) => {
+  const ok = pauseBatch(req.params.batchId);
+  if (!ok) return res.status(400).json({ error: 'batch is not running' });
+  res.json({ success: true });
+});
+
+app.post('/api/batch-resume/:batchId', async (req, res) => {
+  try {
+    const ok = await resumeBatch(req.params.batchId);
+    if (!ok) return res.status(400).json({ error: 'batch is not paused' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Numbering & Title module ────────────────────────────────
+
+// Extract mapping from folder (Step 1)
+app.post('/api/numbering/preview', async (req, res) => {
+  const { folderPath, numPrefix, numStart, titlePrefix, titleSuffix } = req.body;
+  if (!folderPath) return res.status(400).json({ error: '请提供原图文件夹路径' });
+  try {
+    const mapping = await previewNumbering(folderPath, numPrefix || 'AB', numStart || 1, titlePrefix || '', titleSuffix || '');
+    // Auto-save as backup
+    await saveMapping(mapping);
+    res.json(mapping);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Load saved mapping (recover after power loss)
+app.post('/api/numbering/load', async (req, res) => {
+  try {
+    const mapping = await loadMapping(req.body.folderPath);
+    res.json(mapping);
+  } catch (err) {
+    res.status(500).json({ error: err.message || '未找到映射文件' });
+  }
+});
+
+// Save mapping (auto-backup)
+app.post('/api/numbering/save', async (req, res) => {
+  try {
+    await saveMapping(req.body);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Batch replace in middle strings (Step 2)
+app.post('/api/numbering/batch-replace', (req, res) => {
+  try {
+    const mapping = batchReplace(req.body.mapping, req.body.find, req.body.replace);
+    res.json(mapping);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Batch delete from middle strings (Step 2)
+app.post('/api/numbering/batch-delete', (req, res) => {
+  try {
+    const mapping = batchDelete(req.body.mapping, req.body.substr);
+    res.json(mapping);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update single entry (Step 2 - inline edit)
+app.post('/api/numbering/update-entry', (req, res) => {
+  try {
+    const mapping = updateEntry(req.body.mapping, req.body.code, req.body.middle);
+    res.json(mapping);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Validate title lengths (Step 3)
+app.post('/api/numbering/validate', (req, res) => {
+  try {
+    const result = validateLengths(req.body);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Final save: rename files + write mapping (Step 5)
+app.post('/api/numbering/final-save', async (req, res) => {
+  try {
+    const result = await finalSave(req.body);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Presets
+app.get('/api/numbering/presets', async (req, res) => {
+  try {
+    const presets = await loadPresets();
+    res.json(presets);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/numbering/presets', async (req, res) => {
+  try {
+    await savePresets(req.body);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Batch presets (replace & delete patterns)
+app.get('/api/numbering/batch-presets', async (req, res) => {
+  try {
+    const presets = await loadBatchPresets();
+    res.json(presets);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/numbering/batch-presets', async (req, res) => {
+  try {
+    await saveBatchPresets(req.body);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 app.listen(port, () => {

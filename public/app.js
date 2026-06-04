@@ -11,6 +11,23 @@ const newTemplateSet = document.getElementById('newTemplateSet');
 const deleteTemplateSet = document.getElementById('deleteTemplateSet');
 const saveMeta = document.getElementById('saveMeta');
 const templateOrientation = document.getElementById('templateOrientation');
+function getOrientationValue() {
+  const active = templateOrientation.querySelector('.active');
+  return active ? active.dataset.val : 'square';
+}
+function setOrientationValue(val) {
+  templateOrientation.querySelectorAll('.ori-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.val === val);
+  });
+}
+// Init orientation buttons
+templateOrientation.querySelectorAll('.ori-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    setOrientationValue(btn.dataset.val);
+    // Call the same logic as the old change handler
+    onOrientationChange();
+  });
+});
 const uploadTemplateFiles = document.getElementById('uploadTemplateFiles');
 const processImage = document.getElementById('processImage');
 const batchProcess = document.getElementById('batchProcess');
@@ -19,11 +36,39 @@ const batchStatus = document.getElementById('batchStatus');
 const batchStats = document.getElementById('batchStats');
 const batchError = document.getElementById('batchError');
 const batchCancel = document.getElementById('batchCancel');
+const batchPause = document.getElementById('batchPause');
+const batchResume = document.getElementById('batchResume');
 const selectAllSourceImages = document.getElementById('selectAllSourceImages');
+const outputFolderPath = document.getElementById('outputFolderPath');
+const browseOutputFolder = document.getElementById('browseOutputFolder');
+const sourceFolderPath = document.getElementById('sourceFolderPath');
+const browseSourceFolder = document.getElementById('browseSourceFolder');
 const uploadSourceImages = document.getElementById('uploadSourceImages');
 const sourceUploadInput = document.getElementById('sourceUploadInput');
 const deleteSelectedImages = document.getElementById('deleteSelectedImages');
 const clearAllImages = document.getElementById('clearAllImages');
+// Numbering panel
+const folderPath = document.getElementById('folderPath');
+const browseFolder = document.getElementById('browseFolder');
+const numPrefixEl = document.getElementById('numPrefix');
+const numStartEl = document.getElementById('numStart');
+const numPreview = document.getElementById('numPreview');
+const presetSelect = document.getElementById('presetSelect');
+const presetNew = document.getElementById('presetNew');
+const presetSave = document.getElementById('presetSave');
+const presetDelete = document.getElementById('presetDelete');
+const presetList = document.getElementById('presetList');
+const titlePrefix = document.getElementById('titlePrefix');
+const titleSuffix = document.getElementById('titleSuffix');
+const titleExample = document.getElementById('titleExample');
+const previewMapping = document.getElementById('previewMapping');
+const batchReplaceBtn = document.getElementById('batchReplaceBtn');
+const batchDeleteBtn = document.getElementById('batchDeleteBtn');
+const validateLengths = document.getElementById('validateLengths');
+const finalSaveBtn = document.getElementById('finalSaveBtn');
+const mappingTable = document.getElementById('mappingTable');
+const mappingBody = document.getElementById('mappingBody');
+const mappingResult = document.getElementById('mappingResult');
 const templateUploadInput = document.getElementById('templateUploadInput');
 const addPlaceholder = document.getElementById('addPlaceholder');
 const deletePlaceholder = document.getElementById('deletePlaceholder');
@@ -171,6 +216,7 @@ async function saveOutput(sourceImage, outputName, canvas) {
   const formData = new FormData();
   formData.append('sourceImage', sourceImage);
   formData.append('outputName', outputName);
+  formData.append('outputFolder', outputFolderPath.value);
   formData.append('image', blob, outputName);
 
   return fetchJson('/api/save-output', {
@@ -241,7 +287,7 @@ async function selectTemplateFile(filename) {
   const fileInfo = currentMeta.templateFiles.find((item) => item.filename === filename);
   if (!fileInfo) return;
   currentPlaceholders = [...(fileInfo.placeholders || [])];
-  templateOrientation.value = fileInfo.orientation || 'square';
+  setOrientationValue(fileInfo.orientation || 'square');
   await renderCanvas();
   const fnEl = document.getElementById('selectedTemplateFilename');
   if (fnEl) fnEl.textContent = filename;
@@ -391,8 +437,8 @@ templateFileSelect.addEventListener('change', (event) => {
   if (selected.length > 0) {
     selectTemplateFile(selected[0]);
   }
-  templateOrientation.value = currentMeta?.templateFiles
-    .find(f => f.filename === selected[0])?.orientation || 'square';
+  setOrientationValue(currentMeta?.templateFiles
+    .find(f => f.filename === selected[0])?.orientation || 'square');
 });
 
 deleteTemplateSet.addEventListener('click', async () => {
@@ -488,7 +534,7 @@ templateUploadInput.addEventListener('change', async (event) => {
   });
   // Set orientation from dropdown for newly uploaded files
   if (result.meta && result.meta.templateFiles) {
-    const uploadOrientation = templateOrientation.value;
+    const uploadOrientation = getOrientationValue();
     for (const f of result.meta.templateFiles) {
       if (!f.orientation) f.orientation = uploadOrientation;
     }
@@ -506,40 +552,37 @@ saveMeta.addEventListener('click', async () => {
   const templateFile = currentMeta.templateFiles.find((item) => item.filename === currentTemplateFile);
   if (!templateFile) return;
   templateFile.placeholders = currentPlaceholders;
-  templateFile.orientation = templateOrientation.value;
+  templateFile.orientation = getOrientationValue();
   await fetchJson(`/api/templates/${encodeURIComponent(currentTemplateSet)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(currentMeta),
   });
   // Refresh the template file list to show updated orientation label
-  const label = orientationLabel(templateOrientation.value);
+  const label = orientationLabel(getOrientationValue());
   const selectedOpt = templateFileSelect.options[templateFileSelect.selectedIndex];
   if (selectedOpt) selectedOpt.textContent = label + templateFile.filename;
   alert('占位区配置已保存');
 });
 
-templateOrientation.addEventListener('change', async () => {
+async function onOrientationChange() {
   if (!currentMeta) return;
   const selected = Array.from(templateFileSelect.selectedOptions).map(o => o.value);
   if (!selected.length) return;
-  // Apply orientation to all selected template files
   for (const filename of selected) {
     const templateFile = currentMeta.templateFiles.find((item) => item.filename === filename);
-    if (templateFile) templateFile.orientation = templateOrientation.value;
+    if (templateFile) templateFile.orientation = getOrientationValue();
   }
-  // Save immediately
   await fetchJson(`/api/templates/${encodeURIComponent(currentTemplateSet)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(currentMeta),
   });
-  // Update labels in the select
-  const label = orientationLabel(templateOrientation.value);
+  const label = orientationLabel(getOrientationValue());
   for (const opt of templateFileSelect.selectedOptions) {
     opt.textContent = label + opt.value;
   }
-});
+}
 
 addPlaceholder.addEventListener('click', () => {
   if (!currentTemplateFile) return alert('请先选择模板文件');
@@ -713,12 +756,16 @@ batchProcess.addEventListener('click', async () => {
   batchStatus.textContent = '正在启动...';
   batchStats.textContent = '';
   batchError.textContent = '';
+  batchPause.style.display = 'inline-block';
+  batchPause.textContent = '暂停';
+  batchResume.style.display = 'none';
+  batchCancel.style.display = 'inline-block';
 
   try {
     const result = await fetchJson('/api/batch-process', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ templateSet: currentTemplateSet }),
+      body: JSON.stringify({ templateSet: currentTemplateSet, sourceFolder: sourceFolderPath.value, outputFolder: outputFolderPath.value }),
     });
     if (result.error) {
       batchError.textContent = result.error;
@@ -742,6 +789,8 @@ function pollBatchStatus(batchId) {
         batchError.textContent = status?.lastError || '未知错误';
         clearInterval(batchTimer);
         batchProcess.disabled = false;
+        batchPause.style.display = 'none';
+        batchResume.style.display = 'none';
         batchCancel.style.display = 'none';
         currentBatchId = null;
         return;
@@ -752,6 +801,8 @@ function pollBatchStatus(batchId) {
         batchError.textContent = status.errorCount ? `共 ${status.errorCount} 个错误` : '';
         clearInterval(batchTimer);
         batchProcess.disabled = false;
+        batchPause.style.display = 'none';
+        batchResume.style.display = 'none';
         batchCancel.style.display = 'none';
         currentBatchId = null;
         return;
@@ -761,11 +812,24 @@ function pollBatchStatus(batchId) {
         batchStats.textContent = `已处理 ${status.done} / ${status.total} 张`;
         clearInterval(batchTimer);
         batchProcess.disabled = false;
+        batchPause.style.display = 'none';
+        batchResume.style.display = 'none';
         batchCancel.style.display = 'none';
         currentBatchId = null;
         return;
       }
+      if (status.status === 'paused') {
+        batchStatus.textContent = '已暂停';
+        batchStats.textContent = `已处理 ${status.done} / ${status.total} 张  |  剩余 ${status.total - status.done} 张`;
+        batchPause.style.display = 'none';
+        batchResume.style.display = 'inline-block';
+        return;
+      }
       // running or starting
+      batchPause.style.display = 'inline-block';
+      batchPause.textContent = '暂停';
+      batchResume.style.display = 'none';
+      batchCancel.style.display = 'inline-block';
       const pct = status.total > 0 ? Math.round(status.done / status.total * 100) : 0;
       batchStatus.textContent = `处理中 ${pct}%`;
       batchStats.textContent = `${status.done} / ${status.total} 张  |  生成 ${status.generated || 0} 张  |  跳过 ${status.skipped || 0} 张  |  当前：${status.current || '-'}`;
@@ -788,9 +852,378 @@ batchCancel.addEventListener('click', async () => {
   } catch (e) {}
   batchStatus.textContent = '已取消';
   batchProcess.disabled = false;
+  batchPause.style.display = 'none';
+  batchResume.style.display = 'none';
   batchCancel.style.display = 'none';
   currentBatchId = null;
 });
+
+batchPause.addEventListener('click', async () => {
+  if (!currentBatchId) return;
+  try { await fetchJson('/api/batch-pause/' + currentBatchId, { method: 'POST' }); }
+  catch (e) { batchError.textContent = '暂停失败：' + e.message; }
+});
+
+batchResume.addEventListener('click', async () => {
+  if (!currentBatchId) return;
+  batchResume.disabled = true;
+  batchResume.textContent = '恢复中...';
+  try { await fetchJson('/api/batch-resume/' + currentBatchId, { method: 'POST' }); }
+  catch (e) { batchError.textContent = '恢复失败：' + e.message; }
+  batchResume.disabled = false;
+  batchResume.textContent = '继续';
+  // Switch back to pause button on next poll
+  batchPause.style.display = 'inline-block';
+  batchResume.style.display = 'none';
+});
+
+// ── Numbering & Title module ──────────────────────────────
+
+let numberingPresets = [];
+let selectedPresetIndex = -1;
+let currentMapping = null;
+
+async function loadNumberingPresets() {
+  try {
+    numberingPresets = await fetchJson('/api/numbering/presets');
+  } catch (e) { numberingPresets = []; }
+  if (numberingPresets.length > 0) selectedPresetIndex = numberingPresets.length - 1;
+  renderPresetList();
+}
+
+function renderPresetList() {
+  presetList.innerHTML = '';
+  if (!numberingPresets.length) {
+    presetList.innerHTML = '<div style="padding:12px;color:#999;font-size:12px;text-align:center;">暂无预设</div>';
+    return;
+  }
+  numberingPresets.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'padding:8px 10px;cursor:pointer;font-size:12px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;gap:8px;';
+    if (i === selectedPresetIndex) { row.style.background = '#e8f0ff'; row.style.fontWeight = '600'; }
+    row.innerHTML = `<span style="flex-shrink:0;color:#3466f2;">${i === selectedPresetIndex ? '●' : '○'}</span><span style="flex-shrink:0;font-weight:600;">${p.name}</span><span style="color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.prefix || '(空)'} … ${p.suffix || '(空)'}</span>`;
+    row.addEventListener('click', () => { selectedPresetIndex = i; loadCurrentPreset(); renderPresetList(); rebuildTitles(); });
+    presetList.appendChild(row);
+  });
+}
+
+function loadCurrentPreset() {
+  const p = numberingPresets[selectedPresetIndex];
+  if (p) { titlePrefix.value = p.prefix || ''; titleSuffix.value = p.suffix || ''; updateTitleExample(); }
+}
+
+function updateTitleExample() { titleExample.textContent = `${titlePrefix.value}图片名称${titleSuffix.value}`; }
+
+function updateNumPreview() {
+  const letters = numPrefixEl.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 2);
+  numPrefixEl.value = letters;
+  const num = parseInt(numStartEl.value) || 1;
+  const padded = String(num).padStart(5, '0');
+  numPreview.textContent = letters ? `${letters}${padded}, ${letters}${String(num+1).padStart(5,'0')}, ${letters}${String(num+2).padStart(5,'0')} ...` : '';
+}
+
+// ── Mapping table rendering ────────────────────────
+
+function renderMappingTable() {
+  if (!currentMapping || !currentMapping.entries) { mappingBody.innerHTML = ''; mappingCount.textContent = ''; return; }
+  mappingCount.textContent = `共 ${currentMapping.entries.length} 张`;
+  mappingBody.innerHTML = '';
+  currentMapping.entries.forEach((entry, i) => {
+    const tr = document.createElement('tr');
+    tr.style.cssText = i % 2 ? 'background:#fff;' : 'background:#f8f9fb;';
+    tr.innerHTML = `
+      <td style="padding:5px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:11px;">${entry.code}</td>
+      <td style="padding:3px 6px;border-bottom:1px solid #eee;" ondblclick="event.stopPropagation()">
+        <input value="${entry.middle.replace(/"/g,'&quot;')}" data-code="${entry.code}" class="middle-input"
+          style="width:100%;padding:4px 6px;border:1px solid transparent;border-radius:4px;font-size:11px;background:transparent;box-sizing:border-box;"
+          onfocus="this.style.borderColor='#3466f2';this.style.background='#fff';"
+          onblur="this.style.borderColor='transparent';this.style.background='transparent';"
+          onchange="handleMiddleChange(this)" />
+      </td>
+      <td style="padding:5px 10px;border-bottom:1px solid #eee;font-size:11px;word-break:break-all;"
+        class="title-cell" data-code="${entry.code}">${entry.title}</td>
+    `;
+    mappingBody.appendChild(tr);
+  });
+}
+
+function handleMiddleChange(input) {
+  const code = input.dataset.code;
+  const middle = input.value;
+  const entry = currentMapping.entries.find(e => e.code === code);
+  if (!entry) return;
+  entry.middle = middle;
+  entry.title = (currentMapping.titlePrefix || '') + middle + (currentMapping.titleSuffix || '');
+  // Update title cell
+  const titleCell = document.querySelector(`.title-cell[data-code="${code}"]`);
+  if (titleCell) titleCell.textContent = entry.title;
+  // Auto-save
+  debounceSaveMapping();
+}
+
+let saveTimeout;
+function debounceSaveMapping() {
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(async () => {
+    if (!currentMapping) return;
+    try { await fetchJson('/api/numbering/save', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(currentMapping) }); }
+    catch (e) { console.error('auto-save failed', e); }
+  }, 800);
+}
+
+function rebuildTitles() {
+  if (!currentMapping) return;
+  currentMapping.titlePrefix = titlePrefix.value;
+  currentMapping.titleSuffix = titleSuffix.value;
+  currentMapping.entries.forEach(e => { e.title = (titlePrefix.value||'') + e.middle + (titleSuffix.value||''); });
+  renderMappingTable();
+}
+
+// ── Events ──────────────────────────────────────────
+
+numPrefixEl.addEventListener('input', updateNumPreview);
+numStartEl.addEventListener('input', updateNumPreview);
+titlePrefix.addEventListener('input', () => { updateTitleExample(); rebuildTitles(); });
+titleSuffix.addEventListener('input', () => { updateTitleExample(); rebuildTitles(); });
+
+presetNew.addEventListener('click', () => {
+  const name = prompt('预设名称：');
+  if (!name) return;
+  numberingPresets.push({ name, prefix: titlePrefix.value, suffix: titleSuffix.value });
+  selectedPresetIndex = numberingPresets.length - 1;
+  saveNumberingPresets();
+});
+
+presetSave.addEventListener('click', async () => {
+  if (selectedPresetIndex < 0 || !numberingPresets[selectedPresetIndex]) return alert('请先选择预设');
+  numberingPresets[selectedPresetIndex].prefix = titlePrefix.value;
+  numberingPresets[selectedPresetIndex].suffix = titleSuffix.value;
+  await saveNumberingPresets();
+  alert('已保存');
+});
+
+presetDelete.addEventListener('click', async () => {
+  if (selectedPresetIndex < 0 || !numberingPresets[selectedPresetIndex]) return;
+  if (!confirm(`确认删除预设「${numberingPresets[selectedPresetIndex].name}」？`)) return;
+  numberingPresets.splice(selectedPresetIndex, 1);
+  selectedPresetIndex = Math.min(selectedPresetIndex, numberingPresets.length - 1);
+  await saveNumberingPresets();
+});
+
+async function saveNumberingPresets() {
+  await fetchJson('/api/numbering/presets', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(numberingPresets) });
+  renderPresetList();
+}
+
+browseFolder.addEventListener('click', async () => {
+  const input = document.createElement('input'); input.type = 'file'; input.webkitdirectory = true;
+  input.onchange = () => { if (input.files.length > 0) { folderPath.value = input.files[0].webkitRelativePath.split('/')[0]; alert('已选择：' + folderPath.value + '\n请补全完整路径'); } };
+  input.click();
+});
+
+browseOutputFolder.addEventListener('click', async () => {
+  const input = document.createElement('input'); input.type = 'file'; input.webkitdirectory = true;
+  input.onchange = () => { if (input.files.length > 0) { outputFolderPath.value = input.files[0].webkitRelativePath.split('/')[0]; } };
+  input.click();
+});
+
+browseSourceFolder.addEventListener('click', async () => {
+  const input = document.createElement('input'); input.type = 'file'; input.webkitdirectory = true;
+  input.onchange = () => { if (input.files.length > 0) { sourceFolderPath.value = input.files[0].webkitRelativePath.split('/')[0]; } };
+  input.click();
+});
+
+previewMapping.addEventListener('click', async () => {
+  const folder = folderPath.value.trim();
+  if (!folder) return alert('请输入原图文件夹路径');
+  mappingBody.innerHTML = '<tr><td colspan="3" style="padding:20px;text-align:center;color:#999;">正在读取文件夹...</td></tr>';
+  try {
+    currentMapping = await fetchJson('/api/numbering/preview', { method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ folderPath: folder, numPrefix: numPrefixEl.value, numStart: parseInt(numStartEl.value)||1, titlePrefix: titlePrefix.value, titleSuffix: titleSuffix.value }) });
+    if (currentMapping.error) { mappingBody.innerHTML = `<tr><td colspan="3" style="padding:20px;text-align:center;color:#d64444;">${currentMapping.error}</td></tr>`; return; }
+    renderMappingTable();
+  } catch (err) { mappingBody.innerHTML = `<tr><td colspan="3" style="padding:20px;text-align:center;color:#d64444;">读取失败：${err.message}</td></tr>`; }
+});
+
+// ── Batch replace / delete ────────────────────────
+
+let batchPresets = { replace: [], delete: [] };
+let selectedReplaceIdx = -1;
+let selectedDeleteIdx = -1;
+
+async function loadBatchPresetsData() {
+  try { batchPresets = await fetchJson('/api/numbering/batch-presets'); }
+  catch (e) { batchPresets = { replace: [], delete: [] }; }
+  renderBatchPresets();
+}
+
+function renderBatchPresets() {
+  // Render replace presets
+  const rArea = document.getElementById('replacePresets');
+  rArea.innerHTML = batchPresets.replace.map((p, i) =>
+    `<div class="batch-preset-row" data-type="replace" data-idx="${i}" style="padding:3px 6px;cursor:pointer;font-size:11px;border-radius:4px;display:flex;align-items:center;gap:4px;${i===selectedReplaceIdx?'background:#e8f0ff;font-weight:600;':''}">
+      <span class="preset-select-dot" data-type="replace" data-idx="${i}">${i===selectedReplaceIdx?'●':'○'}</span>
+      <span class="preset-select-dot" data-type="replace" data-idx="${i}" style="flex:1;">${p.name} <span style="color:#999;font-size:10px;">「${p.find}」→「${p.replace}」</span></span>
+      <span class="preset-delete-btn" data-type="replace" data-idx="${i}" title="删除此规则" style="cursor:pointer;color:#d64444;font-size:14px;padding:0 4px;flex-shrink:0;">×</span>
+    </div>`
+  ).join('');
+  rArea.innerHTML += `<div class="batch-preset-row" data-type="replace" data-idx="-1" style="padding:3px 8px;cursor:pointer;font-size:11px;border-radius:4px;${selectedReplaceIdx===-1?'background:#e8f0ff;font-weight:600;':''}">
+    <span class="preset-select-dot" data-type="replace" data-idx="-1">${selectedReplaceIdx===-1?'●':'○'}</span><span class="preset-select-dot" data-type="replace" data-idx="-1" style="color:#888;">自定义输入</span></div>`;
+
+  // Render delete presets
+  const dArea = document.getElementById('deletePresets');
+  dArea.innerHTML = batchPresets.delete.map((p, i) =>
+    `<div class="batch-preset-row" data-type="delete" data-idx="${i}" style="padding:3px 6px;cursor:pointer;font-size:11px;border-radius:4px;display:flex;align-items:center;gap:4px;${i===selectedDeleteIdx?'background:#e8f0ff;font-weight:600;':''}">
+      <span class="preset-select-dot" data-type="delete" data-idx="${i}">${i===selectedDeleteIdx?'●':'○'}</span>
+      <span class="preset-select-dot" data-type="delete" data-idx="${i}" style="flex:1;">${p.name} <span style="color:#999;font-size:10px;">「${p.substr}」</span></span>
+      <span class="preset-delete-btn" data-type="delete" data-idx="${i}" title="删除此规则" style="cursor:pointer;color:#d64444;font-size:14px;padding:0 4px;flex-shrink:0;">×</span>
+    </div>`
+  ).join('');
+  dArea.innerHTML += `<div class="batch-preset-row" data-type="delete" data-idx="-1" style="padding:3px 8px;cursor:pointer;font-size:11px;border-radius:4px;${selectedDeleteIdx===-1?'background:#e8f0ff;font-weight:600;':''}">
+    <span class="preset-select-dot" data-type="delete" data-idx="-1">${selectedDeleteIdx===-1?'●':'○'}</span><span class="preset-select-dot" data-type="delete" data-idx="-1" style="color:#888;">自定义输入</span></div>`;
+
+  // Bind select clicks
+  document.querySelectorAll('.preset-select-dot').forEach(el => {
+    el.addEventListener('click', (e) => { e.stopPropagation();
+      const type = el.dataset.type;
+      const idx = parseInt(el.dataset.idx);
+      if (type === 'replace') {
+        selectedReplaceIdx = idx;
+        if (idx >= 0 && batchPresets.replace[idx]) {
+          document.getElementById('replaceFind').value = batchPresets.replace[idx].find;
+          document.getElementById('replaceWith').value = batchPresets.replace[idx].replace;
+        }
+      } else {
+        selectedDeleteIdx = idx;
+        if (idx >= 0 && batchPresets.delete[idx]) {
+          document.getElementById('deleteSubstr').value = batchPresets.delete[idx].substr;
+        }
+      }
+      renderBatchPresets();
+    });
+  });
+
+  // Bind delete button clicks
+  document.querySelectorAll('.preset-delete-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const type = btn.dataset.type;
+      const idx = parseInt(btn.dataset.idx);
+      if (type === 'replace') {
+        batchPresets.replace.splice(idx, 1);
+        if (selectedReplaceIdx === idx) selectedReplaceIdx = -1;
+        else if (selectedReplaceIdx > idx) selectedReplaceIdx--;
+      } else {
+        batchPresets.delete.splice(idx, 1);
+        if (selectedDeleteIdx === idx) selectedDeleteIdx = -1;
+        else if (selectedDeleteIdx > idx) selectedDeleteIdx--;
+      }
+      await saveBatchPresetsToServer();
+    });
+  });
+}
+
+// ── Replace ──────────────────────────────────────────
+
+function getReplaceParams() {
+  if (!currentMapping) return null;
+  if (selectedReplaceIdx >= 0 && batchPresets.replace[selectedReplaceIdx]) {
+    return batchPresets.replace[selectedReplaceIdx];
+  }
+  const find = document.getElementById('replaceFind').value;
+  if (!find) { alert('请输入查找内容或选择一个已保存的规则'); return null; }
+  return { find, replace: document.getElementById('replaceWith').value };
+}
+
+document.getElementById('replaceExecute').addEventListener('click', () => {
+  const p = getReplaceParams(); if (!p) return;
+  currentMapping.entries.forEach(e => {
+    e.middle = e.middle.split(p.find).join(p.replace);
+    e.title = (currentMapping.titlePrefix||'') + e.middle + (currentMapping.titleSuffix||'');
+  });
+  renderMappingTable(); debounceSaveMapping();
+});
+
+document.getElementById('saveReplacePreset').addEventListener('click', async () => {
+  const name = prompt('规则名称：'); if (!name) return;
+  const find = document.getElementById('replaceFind').value; if (!find) return alert('请输入查找内容');
+  const replace = document.getElementById('replaceWith').value;
+  batchPresets.replace.push({ name, find, replace });
+  selectedReplaceIdx = batchPresets.replace.length - 1;
+  await saveBatchPresetsToServer();
+});
+
+// ── Delete ───────────────────────────────────────────
+
+function getDeleteParams() {
+  if (!currentMapping) return null;
+  if (selectedDeleteIdx >= 0 && batchPresets.delete[selectedDeleteIdx]) {
+    return batchPresets.delete[selectedDeleteIdx];
+  }
+  const substr = document.getElementById('deleteSubstr').value;
+  if (!substr) { alert('请输入要删除的内容或选择一个已保存的规则'); return null; }
+  return { substr };
+}
+
+document.getElementById('deleteExecute').addEventListener('click', () => {
+  const p = getDeleteParams(); if (!p) return;
+  currentMapping.entries.forEach(e => {
+    e.middle = e.middle.split(p.substr).join('');
+    e.title = (currentMapping.titlePrefix||'') + e.middle + (currentMapping.titleSuffix||'');
+  });
+  renderMappingTable(); debounceSaveMapping();
+});
+
+document.getElementById('saveDeletePreset').addEventListener('click', async () => {
+  const name = prompt('规则名称：'); if (!name) return;
+  const substr = document.getElementById('deleteSubstr').value; if (!substr) return alert('请输入要删除的内容');
+  batchPresets.delete.push({ name, substr });
+  selectedDeleteIdx = batchPresets.delete.length - 1;
+  await saveBatchPresetsToServer();
+});
+
+async function saveBatchPresetsToServer() {
+  await fetchJson('/api/numbering/batch-presets', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(batchPresets) });
+  renderBatchPresets();
+}
+
+
+validateLengths.addEventListener('click', () => {
+  if (!currentMapping) return alert('请先提取映射表');
+  let overCount = 0;
+  currentMapping.entries.forEach((e, i) => {
+    const bytes = new TextEncoder().encode(e.title).length;
+    const row = mappingBody.rows[i];
+    if (!row) return;
+    if (bytes > 250) { row.style.background = '#fff0f0'; row.title = `标题 ${bytes} 字节，超过250字节限制！`; overCount++; }
+    else { row.style.background = i % 2 ? '#fff' : '#f8f9fb'; row.title = `${bytes} 字节`; }
+  });
+  alert(overCount ? `${overCount} 条标题超过250字节（已标红），请修改后再最终保存。` : '✓ 所有标题长度均在250字节以内。');
+});
+
+finalSaveBtn.addEventListener('click', async () => {
+  if (!currentMapping) return alert('请先提取映射表');
+  // Re-validate before saving
+  let overCount = 0;
+  currentMapping.entries.forEach(e => {
+    if (new TextEncoder().encode(e.title).length > 250) overCount++;
+  });
+  if (overCount > 0) return alert(`${overCount} 条标题超过250字节，请修改后再保存。`);
+  if (!confirm(`确认执行以下操作？\n• 重命名 ${currentMapping.entries.length} 个文件为编号\n• 保存 title-mapping.csv 对照表\n\n此操作不可撤销！`)) return;
+  finalSaveBtn.disabled = true; finalSaveBtn.textContent = '保存中...';
+  try {
+    const result = await fetchJson('/api/numbering/final-save', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(currentMapping) });
+    if (result.error) { alert('保存失败：' + result.error); return; }
+    alert(`✓ 完成！\n• 已重命名 ${result.total} 个文件\n• 已保存 title-mapping.csv 对照表`);
+  } catch (err) { alert('保存失败：' + err.message); }
+  finalSaveBtn.disabled = false; finalSaveBtn.textContent = '最终保存';
+});
+
+// Init
+updateNumPreview();
+updateTitleExample();
+loadNumberingPresets();
+loadBatchPresetsData();
 
 window.addEventListener('load', async () => {
   await loadTemplateSets();
