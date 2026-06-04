@@ -258,6 +258,16 @@
       </div>
     </div>
   </div>
+  <div id="customDialog" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;justify-content:center;align-items:center;">
+    <div style="background:#fff;border-radius:12px;padding:24px;width:90%%;max-width:380px;box-shadow:0 8px 30px rgba(0,0,0,0.15);">
+      <p id="customDialogMsg" style="margin:0 0 14px;font-size:14px;color:#333;"></p>
+      <input id="customDialogInput" type="text" style="display:none;width:100%%;padding:8px 10px;border:1px solid #d7dce4;border-radius:6px;font-size:13px;margin-bottom:14px;box-sizing:border-box;" />
+      <div style="text-align:right;">
+        <button id="customDialogCancel" style="padding:7px 16px;border:1px solid #d7dce4;border-radius:6px;background:#fff;cursor:pointer;margin-right:8px;font-size:13px;">取消</button>
+        <button id="customDialogOk" style="padding:7px 16px;border:none;border-radius:6px;background:#3466f2;color:#fff;cursor:pointer;font-size:13px;">确定</button>
+      </div>
+    </div>
+  </div>
   <script src="app.js?v=38"></script>
 </body>
 </html>

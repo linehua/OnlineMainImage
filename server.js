@@ -7,7 +7,13 @@ const { previewNumbering, saveMapping, loadMapping, batchReplace, batchDelete, u
 
 const app = express();
 const port = process.env.PORT || 3000;
-const rootDir = path.resolve(__dirname);
+
+// When running inside Electron asar, resolve to the unpacked directory
+let rootDir = path.resolve(__dirname);
+if (rootDir.includes('.asar')) {
+  // Replace asar path with unpacked path for fs operations
+  rootDir = rootDir.replace(/app\.asar[\\/]?/, 'app.asar.unpacked/');
+}
 const templatesDir = path.join(rootDir, 'templates');
 const sourceDir = path.join(rootDir, 'sourceImages');
 const outputDir = path.join(rootDir, 'output');
@@ -374,6 +380,19 @@ app.post('/api/numbering/batch-presets', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.listen(port, () => {
-  console.log(`Server running at http://localhost:${port}`);
-});
+function startServer(customPort) {
+  return new Promise((resolve) => {
+    const srv = app.listen(customPort || port, () => {
+      const actualPort = srv.address().port;
+      console.log(`Server running at http://localhost:${actualPort}`);
+      resolve({ server: srv, port: actualPort });
+    });
+  });
+}
+
+// Auto-start when run directly (node server.js), but not when required
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, startServer };

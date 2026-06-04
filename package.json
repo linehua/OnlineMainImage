@@ -1,15 +1,52 @@
 {
   "name": "onlinemainimage",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "电商主图套图工具 - 批量生成电商商品主图",
+  "author": "linehua",
   "private": true,
-  "main": "server.js",
+  "main": "electron.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "electron": "electron .",
+    "build": "electron-builder --win portable",
+    "dist": "electron-builder --win",
+    "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "@napi-rs/canvas": "^1.0.0",
     "express": "^4.18.4",
     "multer": "^1.4.5-lts.1",
     "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "electron": "^42.3.3",
+    "electron-builder": "^26.8.1"
+  },
+  "build": {
+    "appId": "com.onlinemainimage.app",
+    "productName": "电商主图套图工具",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron.js",
+      "server.js",
+      "batch-processor.js",
+      "numbering.js",
+      "public/**/*",
+      "templates/**/*",
+      "node_modules/**/*",
+      "!node_modules/electron/**",
+      "!node_modules/electron-builder/**"
+    ],
+    "asar": false,
+    "extraResources": [
+      { "from": "sourceImages", "to": "sourceImages" },
+      { "from": "output", "to": "output" }
+    ],
+    "win": {
+      "target": ["dir"],
+      "icon": null,
+      "signAndEditExecutable": false
+    }
   }
 }

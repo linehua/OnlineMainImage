@@ -1,8 +1,11 @@
 const path = require('path');
 const fs = require('fs').promises;
 
-const PRESETS_FILE = path.join(path.resolve(__dirname), 'title-presets.json');
-const BATCH_PRESETS_FILE = path.join(path.resolve(__dirname), 'batch-presets.json');
+let rootDir = path.resolve(__dirname);
+if (rootDir.includes('.asar')) rootDir = rootDir.replace(/app\.asar[\\/]?/, 'app.asar.unpacked/');
+
+const PRESETS_FILE = path.join(rootDir, 'title-presets.json');
+const BATCH_PRESETS_FILE = path.join(rootDir, 'batch-presets.json');
 
 async function loadPresets() {
   try {

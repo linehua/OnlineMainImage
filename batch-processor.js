@@ -2,7 +2,8 @@ const path = require('path');
 const fs = require('fs').promises;
 const sharp = require('sharp');
 
-const rootDir = path.resolve(__dirname);
+let rootDir = path.resolve(__dirname);
+if (rootDir.includes('.asar')) rootDir = rootDir.replace(/app\.asar[\\/]?/, 'app.asar.unpacked/');
 const sourceDir = path.join(rootDir, 'sourceImages');
 const templatesDir = path.join(rootDir, 'templates');
 const outputDir = path.join(rootDir, 'output');

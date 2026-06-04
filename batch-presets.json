@@ -1,19 +1,10 @@
 {
   "replace": [
     {
-      "name": "&#39;",
-      "find": "&#39;",
-      "replace": "'"
+      "name": "t1",
+      "find": "x",
+      "replace": "y"
     }
   ],
-  "delete": [
-    {
-      "name": "(digital File)",
-      "substr": " (digital File)"
-    },
-    {
-      "name": "(digital Download)",
-      "substr": " (digital Download)"
-    }
-  ]
+  "delete": []
 }

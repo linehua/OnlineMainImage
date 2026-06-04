@@ -1,3 +1,16 @@
+
+// ── Dialog helpers (Electron + browser compat) ──
+const _cd=document.getElementById('customDialog'),_cmsg=document.getElementById('customDialogMsg'),_cinp=document.getElementById('customDialogInput'),_cbtnC=document.getElementById('customDialogCancel'),_cbtnO=document.getElementById('customDialogOk');
+let _cres=null;
+function _showDlg(m,t,d){return new Promise(r=>{_cres=r;_cmsg.textContent=m;_cd.style.display='flex';_cinp.style.display=t==='prompt'?'block':'none';_cbtnC.style.display=t!=='alert'?'inline-block':'none';if(t==='prompt'){_cinp.value=d||'';setTimeout(()=>{_cinp.focus();_cinp.select()},100)}})}
+function _closeDlg(v){_cd.style.display='none';if(_cres){_cres(v);_cres=null}}
+_cbtnO.onclick=()=>_closeDlg(_cinp.style.display!=='none'?_cinp.value:true);
+_cbtnC.onclick=()=>_closeDlg(_cinp.style.display!=='none'?null:false);
+_cinp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();_closeDlg(_cinp.value)}if(e.key==='Escape'){e.preventDefault();_closeDlg(null)}};
+async function _aAlert(m){await _showDlg(String(m),'alert')}
+async function _aConfirm(m){return await _showDlg(String(m),'confirm')}
+async function _aPrompt(m,d){return await _showDlg(String(m),'prompt',d)}
+
 const templateSetSelect = document.getElementById('templateSetSelect');
 const templateSetName = document.getElementById('templateSetName');
 const templateFileSelect = document.getElementById('templateFileSelect');
@@ -986,8 +999,8 @@ numStartEl.addEventListener('input', updateNumPreview);
 titlePrefix.addEventListener('input', () => { updateTitleExample(); rebuildTitles(); });
 titleSuffix.addEventListener('input', () => { updateTitleExample(); rebuildTitles(); });
 
-presetNew.addEventListener('click', () => {
-  const name = prompt('预设名称：');
+presetNew.addEventListener('click', async () => {
+  const name = await _aPrompt('预设名称：');
   if (!name) return;
   numberingPresets.push({ name, prefix: titlePrefix.value, suffix: titleSuffix.value });
   selectedPresetIndex = numberingPresets.length - 1;
@@ -995,16 +1008,16 @@ presetNew.addEventListener('click', () => {
 });
 
 presetSave.addEventListener('click', async () => {
-  if (selectedPresetIndex < 0 || !numberingPresets[selectedPresetIndex]) return alert('请先选择预设');
+  if (selectedPresetIndex < 0 || !numberingPresets[selectedPresetIndex]) { await _aAlert('请先选择预设'); return; }
   numberingPresets[selectedPresetIndex].prefix = titlePrefix.value;
   numberingPresets[selectedPresetIndex].suffix = titleSuffix.value;
   await saveNumberingPresets();
-  alert('已保存');
+  await _aAlert('已保存');
 });
 
 presetDelete.addEventListener('click', async () => {
   if (selectedPresetIndex < 0 || !numberingPresets[selectedPresetIndex]) return;
-  if (!confirm(`确认删除预设「${numberingPresets[selectedPresetIndex].name}」？`)) return;
+  if (!await _aConfirm(`确认删除预设「${numberingPresets[selectedPresetIndex].name}」？`)) return;
   numberingPresets.splice(selectedPresetIndex, 1);
   selectedPresetIndex = Math.min(selectedPresetIndex, numberingPresets.length - 1);
   await saveNumberingPresets();
@@ -1145,8 +1158,8 @@ document.getElementById('replaceExecute').addEventListener('click', () => {
 });
 
 document.getElementById('saveReplacePreset').addEventListener('click', async () => {
-  const name = prompt('规则名称：'); if (!name) return;
-  const find = document.getElementById('replaceFind').value; if (!find) return alert('请输入查找内容');
+  const name = await _aPrompt('规则名称：'); if (!name) return;
+  const find = document.getElementById('replaceFind').value; if (!find) { await _aAlert('请输入查找内容'); return; }
   const replace = document.getElementById('replaceWith').value;
   batchPresets.replace.push({ name, find, replace });
   selectedReplaceIdx = batchPresets.replace.length - 1;
@@ -1175,8 +1188,8 @@ document.getElementById('deleteExecute').addEventListener('click', () => {
 });
 
 document.getElementById('saveDeletePreset').addEventListener('click', async () => {
-  const name = prompt('规则名称：'); if (!name) return;
-  const substr = document.getElementById('deleteSubstr').value; if (!substr) return alert('请输入要删除的内容');
+  const name = await _aPrompt('规则名称：'); if (!name) return;
+  const substr = document.getElementById('deleteSubstr').value; if (!substr) { await _aAlert('请输入要删除的内容'); return; }
   batchPresets.delete.push({ name, substr });
   selectedDeleteIdx = batchPresets.delete.length - 1;
   await saveBatchPresetsToServer();

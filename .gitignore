@@ -3,3 +3,6 @@ output/
 temp_uploads/
 sourceImages/
 *.log
+dist/
+dist-copy/
+dist/
